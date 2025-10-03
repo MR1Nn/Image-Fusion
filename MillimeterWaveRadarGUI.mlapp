@@ -1,0 +1,1185 @@
+classdef MillimeterWaveRadarGUI < matlab.apps.AppBase
+
+    % Properties that correspond to app components
+    properties (Access = public)
+        UIFigure                        matlab.ui.Figure
+        
+        % Menu components
+        FileMenu                        matlab.ui.container.Menu
+        NewSessionMenu                  matlab.ui.container.Menu
+        LoadDataMenu                    matlab.ui.container.Menu
+        SaveDataMenu                    matlab.ui.container.Menu
+        ExportCSVMenu                   matlab.ui.container.Menu
+        ExitMenu                        matlab.ui.container.Menu
+        
+        EditMenu                        matlab.ui.container.Menu
+        ClearPlotsMenu                  matlab.ui.container.Menu
+        ResetParametersMenu             matlab.ui.container.Menu
+        
+        ViewMenu                        matlab.ui.container.Menu
+        PlotLayoutMenu                  matlab.ui.container.Menu
+        ShowControlPanelMenu            matlab.ui.container.Menu
+        FullScreenMenu                  matlab.ui.container.Menu
+        
+        ToolsMenu                       matlab.ui.container.Menu
+        SignalProcessingMenu            matlab.ui.container.Menu
+        FilterDesignMenu                matlab.ui.container.Menu
+        DataAnalysisMenu                matlab.ui.container.Menu
+        
+        HelpMenu                        matlab.ui.container.Menu
+        AboutMenu                       matlab.ui.container.Menu
+        UserGuideMenu                   matlab.ui.container.Menu
+        
+        % Toolbar
+        ToolBar                         matlab.ui.container.Toolbar
+        ConnectButton                   matlab.ui.container.toolbar.PushTool
+        DisconnectButton                matlab.ui.container.toolbar.PushTool
+        StartButton                     matlab.ui.container.toolbar.PushTool
+        StopButton                      matlab.ui.container.toolbar.PushTool
+        SaveButton                      matlab.ui.container.toolbar.PushTool
+        
+        % Main layout
+        MainGridLayout                  matlab.ui.container.GridLayout
+        ControlPanel                    matlab.ui.container.Panel
+        PlotPanel                       matlab.ui.container.Panel
+        StatusPanel                     matlab.ui.container.Panel
+        
+        % Control Panel Components
+        ConnectionPanel                 matlab.ui.container.Panel
+        COMPortDropDown                 matlab.ui.control.DropDown
+        COMPortDropDownLabel            matlab.ui.control.Label
+        BaudRateDropDown                matlab.ui.control.DropDown
+        BaudRateDropDownLabel           matlab.ui.control.Label
+        ConnectDeviceButton             matlab.ui.control.Button
+        DisconnectDeviceButton          matlab.ui.control.Button
+        ConnectionStatusLamp            matlab.ui.control.Lamp
+        ConnectionStatusLabel           matlab.ui.control.Label
+        
+        % Plot Configuration Panel
+        PlotConfigPanel                 matlab.ui.container.Panel
+        PlotRowsSpinner                 matlab.ui.control.Spinner
+        PlotRowsLabel                   matlab.ui.control.Label
+        PlotColsSpinner                 matlab.ui.control.Spinner
+        PlotColsLabel                   matlab.ui.control.Label
+        ApplyLayoutButton               matlab.ui.control.Button
+        PlotModeDropDown                matlab.ui.control.DropDown
+        PlotModeLabel                   matlab.ui.control.Label
+        
+        % Filter Configuration Panel
+        FilterConfigPanel               matlab.ui.container.Panel
+        FilterTypeDropDown              matlab.ui.control.DropDown
+        FilterTypeLabel                 matlab.ui.control.Label
+        FilterOrderSpinner              matlab.ui.control.Spinner
+        FilterOrderLabel                matlab.ui.control.Label
+        CutoffFreqEditField             matlab.ui.control.NumericEditField
+        CutoffFreqLabel                 matlab.ui.control.Label
+        ApplyFilterButton               matlab.ui.control.Button
+        
+        % Data Processing Panel
+        DataProcessingPanel             matlab.ui.container.Panel
+        EnableUnwrappingCheckBox        matlab.ui.control.CheckBox
+        EnableFilteringCheckBox         matlab.ui.control.CheckBox
+        RealTimeProcessingCheckBox      matlab.ui.control.CheckBox
+        ProcessDataButton               matlab.ui.control.Button
+        
+        % Plot Area
+        PlotTabGroup                    matlab.ui.container.TabGroup
+        OriginalPhaseTab                matlab.ui.container.Tab
+        UnwrappedPhaseTab               matlab.ui.container.Tab
+        FilteredPhaseTab                matlab.ui.container.Tab
+        CustomPlotsTab                  matlab.ui.container.Tab
+        
+        % Axes for different plots
+        OriginalPhaseAxes               matlab.ui.control.UIAxes
+        UnwrappedPhaseAxes              matlab.ui.control.UIAxes
+        FilteredPhaseAxes               matlab.ui.control.UIAxes
+        CustomAxes                      matlab.ui.control.UIAxes
+        
+        % Status Panel Components
+        StatusLabel                     matlab.ui.control.Label
+        FrameCountLabel                 matlab.ui.control.Label
+        ProcessingTimeLabel             matlab.ui.control.Label
+        DataRateLabel                   matlab.ui.control.Label
+        
+        % Progress Bar
+        ProgressGauge                   matlab.ui.control.LinearGauge
+        ProgressLabel                   matlab.ui.control.Label
+    end
+
+    % Properties for data and processing
+    properties (Access = private)
+        SerialPort                      % Serial port object
+        IsConnected = false             % Connection status
+        IsProcessing = false            % Processing status
+        
+        % Data storage
+        RawPhaseData = []               % Raw phase data
+        UnwrappedPhaseData = []         % Unwrapped phase data
+        FilteredPhaseData = []          % Filtered phase data
+        TimeVector = []                 % Time vector
+        
+        % Plot management
+        CurrentPlotRows = 2             % Current subplot rows
+        CurrentPlotCols = 2             % Current subplot columns
+        PlotHandles = {}                % Store plot handles
+        CustomFigures = {}              % Store custom figure handles
+        
+        % Filter parameters
+        FilterCoefficients = []         % FIR filter coefficients
+        FilterObject = []               % Filter object
+        
+        % Processing parameters
+        SamplingRate = 1000             % Sampling rate (Hz)
+        FrameCounter = 0                % Frame counter
+        ProcessingTimer                 % Timer for real-time processing
+        
+        % Data export
+        ExportData = struct()           % Data structure for export
+    end
+
+    % Component initialization
+    methods (Access = private)
+
+        % Create UIFigure and components
+        function createComponents(app)
+
+            % Create UIFigure and hide until all components are created
+            app.UIFigure = uifigure('Visible', 'off');
+            app.UIFigure.Position = [100 100 1400 800];
+            app.UIFigure.Name = '毫米波雷达上位机 - Millimeter Wave Radar GUI';
+            app.UIFigure.Icon = 'radar_icon.png'; % You can add a custom icon
+            
+            % Create Menu Bar
+            app.FileMenu = uimenu(app.UIFigure);
+            app.FileMenu.Text = '文件';
+            
+            app.NewSessionMenu = uimenu(app.FileMenu);
+            app.NewSessionMenu.Text = '新建会话';
+            app.NewSessionMenu.MenuSelectedFcn = createCallbackFcn(app, @NewSessionMenuSelected, true);
+            
+            app.LoadDataMenu = uimenu(app.FileMenu);
+            app.LoadDataMenu.Text = '加载数据';
+            app.LoadDataMenu.MenuSelectedFcn = createCallbackFcn(app, @LoadDataMenuSelected, true);
+            
+            app.SaveDataMenu = uimenu(app.FileMenu);
+            app.SaveDataMenu.Text = '保存数据';
+            app.SaveDataMenu.MenuSelectedFcn = createCallbackFcn(app, @SaveDataMenuSelected, true);
+            
+            app.ExportCSVMenu = uimenu(app.FileMenu);
+            app.ExportCSVMenu.Text = '导出CSV';
+            app.ExportCSVMenu.MenuSelectedFcn = createCallbackFcn(app, @ExportCSVMenuSelected, true);
+            
+            app.ExitMenu = uimenu(app.FileMenu);
+            app.ExitMenu.Text = '退出';
+            app.ExitMenu.Separator = 'on';
+            app.ExitMenu.MenuSelectedFcn = createCallbackFcn(app, @ExitMenuSelected, true);
+            
+            % Edit Menu
+            app.EditMenu = uimenu(app.UIFigure);
+            app.EditMenu.Text = '编辑';
+            
+            app.ClearPlotsMenu = uimenu(app.EditMenu);
+            app.ClearPlotsMenu.Text = '清除图像';
+            app.ClearPlotsMenu.MenuSelectedFcn = createCallbackFcn(app, @ClearPlotsMenuSelected, true);
+            
+            app.ResetParametersMenu = uimenu(app.EditMenu);
+            app.ResetParametersMenu.Text = '重置参数';
+            app.ResetParametersMenu.MenuSelectedFcn = createCallbackFcn(app, @ResetParametersMenuSelected, true);
+            
+            % View Menu
+            app.ViewMenu = uimenu(app.UIFigure);
+            app.ViewMenu.Text = '视图';
+            
+            app.PlotLayoutMenu = uimenu(app.ViewMenu);
+            app.PlotLayoutMenu.Text = '图像布局';
+            app.PlotLayoutMenu.MenuSelectedFcn = createCallbackFcn(app, @PlotLayoutMenuSelected, true);
+            
+            app.ShowControlPanelMenu = uimenu(app.ViewMenu);
+            app.ShowControlPanelMenu.Text = '显示控制面板';
+            app.ShowControlPanelMenu.Checked = 'on';
+            app.ShowControlPanelMenu.MenuSelectedFcn = createCallbackFcn(app, @ShowControlPanelMenuSelected, true);
+            
+            % Tools Menu
+            app.ToolsMenu = uimenu(app.UIFigure);
+            app.ToolsMenu.Text = '工具';
+            
+            app.SignalProcessingMenu = uimenu(app.ToolsMenu);
+            app.SignalProcessingMenu.Text = '信号处理';
+            app.SignalProcessingMenu.MenuSelectedFcn = createCallbackFcn(app, @SignalProcessingMenuSelected, true);
+            
+            app.FilterDesignMenu = uimenu(app.ToolsMenu);
+            app.FilterDesignMenu.Text = '滤波器设计';
+            app.FilterDesignMenu.MenuSelectedFcn = createCallbackFcn(app, @FilterDesignMenuSelected, true);
+            
+            % Help Menu
+            app.HelpMenu = uimenu(app.UIFigure);
+            app.HelpMenu.Text = '帮助';
+            
+            app.AboutMenu = uimenu(app.HelpMenu);
+            app.AboutMenu.Text = '关于';
+            app.AboutMenu.MenuSelectedFcn = createCallbackFcn(app, @AboutMenuSelected, true);
+            
+            % Create Toolbar
+            app.ToolBar = uitoolbar(app.UIFigure);
+            
+            app.ConnectButton = uipushtool(app.ToolBar);
+            app.ConnectButton.Icon = 'connect_icon.png';
+            app.ConnectButton.Tooltip = '连接设备';
+            app.ConnectButton.ClickedCallback = createCallbackFcn(app, @ConnectButtonPushed, true);
+            
+            app.DisconnectButton = uipushtool(app.ToolBar);
+            app.DisconnectButton.Icon = 'disconnect_icon.png';
+            app.DisconnectButton.Tooltip = '断开连接';
+            app.DisconnectButton.Enable = 'off';
+            app.DisconnectButton.ClickedCallback = createCallbackFcn(app, @DisconnectButtonPushed, true);
+            
+            app.StartButton = uipushtool(app.ToolBar);
+            app.StartButton.Icon = 'start_icon.png';
+            app.StartButton.Tooltip = '开始采集';
+            app.StartButton.Enable = 'off';
+            app.StartButton.ClickedCallback = createCallbackFcn(app, @StartButtonPushed, true);
+            
+            app.StopButton = uipushtool(app.ToolBar);
+            app.StopButton.Icon = 'stop_icon.png';
+            app.StopButton.Tooltip = '停止采集';
+            app.StopButton.Enable = 'off';
+            app.StopButton.ClickedCallback = createCallbackFcn(app, @StopButtonPushed, true);
+            
+            app.SaveButton = uipushtool(app.ToolBar);
+            app.SaveButton.Icon = 'save_icon.png';
+            app.SaveButton.Tooltip = '保存数据';
+            app.SaveButton.ClickedCallback = createCallbackFcn(app, @SaveButtonPushed, true);
+            
+            % Create main grid layout
+            app.MainGridLayout = uigridlayout(app.UIFigure);
+            app.MainGridLayout.ColumnWidths = {300, '1x'};
+            app.MainGridLayout.RowHeights = {'1x', 60};
+            
+            % Create Control Panel
+            app.ControlPanel = uipanel(app.MainGridLayout);
+            app.ControlPanel.Title = '控制面板';
+            app.ControlPanel.Layout.Row = 1;
+            app.ControlPanel.Layout.Column = 1;
+            
+            % Create Plot Panel
+            app.PlotPanel = uipanel(app.MainGridLayout);
+            app.PlotPanel.Title = '数据显示';
+            app.PlotPanel.Layout.Row = 1;
+            app.PlotPanel.Layout.Column = 2;
+            
+            % Create Status Panel
+            app.StatusPanel = uipanel(app.MainGridLayout);
+            app.StatusPanel.Title = '状态信息';
+            app.StatusPanel.Layout.Row = 2;
+            app.StatusPanel.Layout.Column = [1 2];
+            
+            % Setup Control Panel components
+            setupControlPanel(app);
+            
+            % Setup Plot Panel components
+            setupPlotPanel(app);
+            
+            % Setup Status Panel components
+            setupStatusPanel(app);
+            
+            % Show the figure after all components are created
+            app.UIFigure.Visible = 'on';
+        end
+        
+        function setupControlPanel(app)
+            % Create grid layout for control panel
+            controlGrid = uigridlayout(app.ControlPanel);
+            controlGrid.RowHeights = {120, 100, 120, 80, '1x'};
+            controlGrid.ColumnWidths = {'1x'};
+            
+            % Connection Panel
+            app.ConnectionPanel = uipanel(controlGrid);
+            app.ConnectionPanel.Title = '设备连接';
+            app.ConnectionPanel.Layout.Row = 1;
+            app.ConnectionPanel.Layout.Column = 1;
+            
+            connGrid = uigridlayout(app.ConnectionPanel);
+            connGrid.RowHeights = {22, 22, 22, 22};
+            connGrid.ColumnWidths = {80, '1x'};
+            
+            % COM Port
+            app.COMPortDropDownLabel = uilabel(connGrid);
+            app.COMPortDropDownLabel.Text = 'COM端口:';
+            app.COMPortDropDownLabel.Layout.Row = 1;
+            app.COMPortDropDownLabel.Layout.Column = 1;
+            
+            app.COMPortDropDown = uidropdown(connGrid);
+            app.COMPortDropDown.Items = {'COM1', 'COM2', 'COM3', 'COM4', 'COM5'};
+            app.COMPortDropDown.Value = 'COM1';
+            app.COMPortDropDown.Layout.Row = 1;
+            app.COMPortDropDown.Layout.Column = 2;
+            
+            % Baud Rate
+            app.BaudRateDropDownLabel = uilabel(connGrid);
+            app.BaudRateDropDownLabel.Text = '波特率:';
+            app.BaudRateDropDownLabel.Layout.Row = 2;
+            app.BaudRateDropDownLabel.Layout.Column = 1;
+            
+            app.BaudRateDropDown = uidropdown(connGrid);
+            app.BaudRateDropDown.Items = {'9600', '19200', '38400', '57600', '115200', '230400', '460800', '921600'};
+            app.BaudRateDropDown.Value = '115200';
+            app.BaudRateDropDown.Layout.Row = 2;
+            app.BaudRateDropDown.Layout.Column = 2;
+            
+            % Connection buttons and status
+            app.ConnectDeviceButton = uibutton(connGrid, 'push');
+            app.ConnectDeviceButton.Text = '连接';
+            app.ConnectDeviceButton.Layout.Row = 3;
+            app.ConnectDeviceButton.Layout.Column = 1;
+            app.ConnectDeviceButton.ButtonPushedFcn = createCallbackFcn(app, @ConnectDeviceButtonPushed, true);
+            
+            app.DisconnectDeviceButton = uibutton(connGrid, 'push');
+            app.DisconnectDeviceButton.Text = '断开';
+            app.DisconnectDeviceButton.Enable = 'off';
+            app.DisconnectDeviceButton.Layout.Row = 3;
+            app.DisconnectDeviceButton.Layout.Column = 2;
+            app.DisconnectDeviceButton.ButtonPushedFcn = createCallbackFcn(app, @DisconnectDeviceButtonPushed, true);
+            
+            % Connection status
+            app.ConnectionStatusLabel = uilabel(connGrid);
+            app.ConnectionStatusLabel.Text = '连接状态:';
+            app.ConnectionStatusLabel.Layout.Row = 4;
+            app.ConnectionStatusLabel.Layout.Column = 1;
+            
+            app.ConnectionStatusLamp = uilamp(connGrid);
+            app.ConnectionStatusLamp.Color = 'red';
+            app.ConnectionStatusLamp.Layout.Row = 4;
+            app.ConnectionStatusLamp.Layout.Column = 2;
+            
+            % Plot Configuration Panel
+            app.PlotConfigPanel = uipanel(controlGrid);
+            app.PlotConfigPanel.Title = '图像配置';
+            app.PlotConfigPanel.Layout.Row = 2;
+            app.PlotConfigPanel.Layout.Column = 1;
+            
+            plotGrid = uigridlayout(app.PlotConfigPanel);
+            plotGrid.RowHeights = {22, 22, 22};
+            plotGrid.ColumnWidths = {60, 40, 60, 40};
+            
+            % Plot rows and columns
+            app.PlotRowsLabel = uilabel(plotGrid);
+            app.PlotRowsLabel.Text = '行数:';
+            app.PlotRowsLabel.Layout.Row = 1;
+            app.PlotRowsLabel.Layout.Column = 1;
+            
+            app.PlotRowsSpinner = uispinner(plotGrid);
+            app.PlotRowsSpinner.Limits = [1 4];
+            app.PlotRowsSpinner.Value = 2;
+            app.PlotRowsSpinner.Layout.Row = 1;
+            app.PlotRowsSpinner.Layout.Column = 2;
+            
+            app.PlotColsLabel = uilabel(plotGrid);
+            app.PlotColsLabel.Text = '列数:';
+            app.PlotColsLabel.Layout.Row = 1;
+            app.PlotColsLabel.Layout.Column = 3;
+            
+            app.PlotColsSpinner = uispinner(plotGrid);
+            app.PlotColsSpinner.Limits = [1 4];
+            app.PlotColsSpinner.Value = 2;
+            app.PlotColsSpinner.Layout.Row = 1;
+            app.PlotColsSpinner.Layout.Column = 4;
+            
+            % Plot mode
+            app.PlotModeLabel = uilabel(plotGrid);
+            app.PlotModeLabel.Text = '显示模式:';
+            app.PlotModeLabel.Layout.Row = 2;
+            app.PlotModeLabel.Layout.Column = [1 2];
+            
+            app.PlotModeDropDown = uidropdown(plotGrid);
+            app.PlotModeDropDown.Items = {'子图模式', '独立窗口'};
+            app.PlotModeDropDown.Value = '子图模式';
+            app.PlotModeDropDown.Layout.Row = 2;
+            app.PlotModeDropDown.Layout.Column = [3 4];
+            
+            % Apply layout button
+            app.ApplyLayoutButton = uibutton(plotGrid, 'push');
+            app.ApplyLayoutButton.Text = '应用布局';
+            app.ApplyLayoutButton.Layout.Row = 3;
+            app.ApplyLayoutButton.Layout.Column = [1 4];
+            app.ApplyLayoutButton.ButtonPushedFcn = createCallbackFcn(app, @ApplyLayoutButtonPushed, true);
+            
+            % Filter Configuration Panel
+            app.FilterConfigPanel = uipanel(controlGrid);
+            app.FilterConfigPanel.Title = 'FIR滤波器配置';
+            app.FilterConfigPanel.Layout.Row = 3;
+            app.FilterConfigPanel.Layout.Column = 1;
+            
+            filterGrid = uigridlayout(app.FilterConfigPanel);
+            filterGrid.RowHeights = {22, 22, 22, 22};
+            filterGrid.ColumnWidths = {80, '1x'};
+            
+            % Filter type
+            app.FilterTypeLabel = uilabel(filterGrid);
+            app.FilterTypeLabel.Text = '滤波器类型:';
+            app.FilterTypeLabel.Layout.Row = 1;
+            app.FilterTypeLabel.Layout.Column = 1;
+            
+            app.FilterTypeDropDown = uidropdown(filterGrid);
+            app.FilterTypeDropDown.Items = {'低通', '高通', '带通', '带阻'};
+            app.FilterTypeDropDown.Value = '低通';
+            app.FilterTypeDropDown.Layout.Row = 1;
+            app.FilterTypeDropDown.Layout.Column = 2;
+            
+            % Filter order
+            app.FilterOrderLabel = uilabel(filterGrid);
+            app.FilterOrderLabel.Text = '滤波器阶数:';
+            app.FilterOrderLabel.Layout.Row = 2;
+            app.FilterOrderLabel.Layout.Column = 1;
+            
+            app.FilterOrderSpinner = uispinner(filterGrid);
+            app.FilterOrderSpinner.Limits = [1 100];
+            app.FilterOrderSpinner.Value = 20;
+            app.FilterOrderSpinner.Layout.Row = 2;
+            app.FilterOrderSpinner.Layout.Column = 2;
+            
+            % Cutoff frequency
+            app.CutoffFreqLabel = uilabel(filterGrid);
+            app.CutoffFreqLabel.Text = '截止频率(Hz):';
+            app.CutoffFreqLabel.Layout.Row = 3;
+            app.CutoffFreqLabel.Layout.Column = 1;
+            
+            app.CutoffFreqEditField = uieditfield(filterGrid, 'numeric');
+            app.CutoffFreqEditField.Value = 50;
+            app.CutoffFreqEditField.Layout.Row = 3;
+            app.CutoffFreqEditField.Layout.Column = 2;
+            
+            % Apply filter button
+            app.ApplyFilterButton = uibutton(filterGrid, 'push');
+            app.ApplyFilterButton.Text = '应用滤波器';
+            app.ApplyFilterButton.Layout.Row = 4;
+            app.ApplyFilterButton.Layout.Column = [1 2];
+            app.ApplyFilterButton.ButtonPushedFcn = createCallbackFcn(app, @ApplyFilterButtonPushed, true);
+            
+            % Data Processing Panel
+            app.DataProcessingPanel = uipanel(controlGrid);
+            app.DataProcessingPanel.Title = '数据处理';
+            app.DataProcessingPanel.Layout.Row = 4;
+            app.DataProcessingPanel.Layout.Column = 1;
+            
+            processGrid = uigridlayout(app.DataProcessingPanel);
+            processGrid.RowHeights = {22, 22};
+            processGrid.ColumnWidths = {'1x', '1x'};
+            
+            % Processing options
+            app.EnableUnwrappingCheckBox = uicheckbox(processGrid);
+            app.EnableUnwrappingCheckBox.Text = '相位解缠';
+            app.EnableUnwrappingCheckBox.Value = true;
+            app.EnableUnwrappingCheckBox.Layout.Row = 1;
+            app.EnableUnwrappingCheckBox.Layout.Column = 1;
+            
+            app.EnableFilteringCheckBox = uicheckbox(processGrid);
+            app.EnableFilteringCheckBox.Text = 'FIR滤波';
+            app.EnableFilteringCheckBox.Value = true;
+            app.EnableFilteringCheckBox.Layout.Row = 1;
+            app.EnableFilteringCheckBox.Layout.Column = 2;
+            
+            app.RealTimeProcessingCheckBox = uicheckbox(processGrid);
+            app.RealTimeProcessingCheckBox.Text = '实时处理';
+            app.RealTimeProcessingCheckBox.Value = false;
+            app.RealTimeProcessingCheckBox.Layout.Row = 2;
+            app.RealTimeProcessingCheckBox.Layout.Column = 1;
+            
+            app.ProcessDataButton = uibutton(processGrid, 'push');
+            app.ProcessDataButton.Text = '处理数据';
+            app.ProcessDataButton.Layout.Row = 2;
+            app.ProcessDataButton.Layout.Column = 2;
+            app.ProcessDataButton.ButtonPushedFcn = createCallbackFcn(app, @ProcessDataButtonPushed, true);
+        end
+        
+        function setupPlotPanel(app)
+            % Create tab group for different plot types
+            app.PlotTabGroup = uitabgroup(app.PlotPanel);
+            
+            % Original Phase Tab
+            app.OriginalPhaseTab = uitab(app.PlotTabGroup);
+            app.OriginalPhaseTab.Title = '原始相位';
+            
+            app.OriginalPhaseAxes = uiaxes(app.OriginalPhaseTab);
+            app.OriginalPhaseAxes.Position = [10 10 app.OriginalPhaseTab.Position(3)-20 app.OriginalPhaseTab.Position(4)-20];
+            title(app.OriginalPhaseAxes, '原始相位数据')
+            xlabel(app.OriginalPhaseAxes, '时间 (s)')
+            ylabel(app.OriginalPhaseAxes, '相位 (rad)')
+            
+            % Unwrapped Phase Tab
+            app.UnwrappedPhaseTab = uitab(app.PlotTabGroup);
+            app.UnwrappedPhaseTab.Title = '解缠相位';
+            
+            app.UnwrappedPhaseAxes = uiaxes(app.UnwrappedPhaseTab);
+            app.UnwrappedPhaseAxes.Position = [10 10 app.UnwrappedPhaseTab.Position(3)-20 app.UnwrappedPhaseTab.Position(4)-20];
+            title(app.UnwrappedPhaseAxes, '解缠后相位数据')
+            xlabel(app.UnwrappedPhaseAxes, '时间 (s)')
+            ylabel(app.UnwrappedPhaseAxes, '相位 (rad)')
+            
+            % Filtered Phase Tab
+            app.FilteredPhaseTab = uitab(app.PlotTabGroup);
+            app.FilteredPhaseTab.Title = 'FIR滤波相位';
+            
+            app.FilteredPhaseAxes = uiaxes(app.FilteredPhaseTab);
+            app.FilteredPhaseAxes.Position = [10 10 app.FilteredPhaseTab.Position(3)-20 app.FilteredPhaseTab.Position(4)-20];
+            title(app.FilteredPhaseAxes, 'FIR滤波后相位数据')
+            xlabel(app.FilteredPhaseAxes, '时间 (s)')
+            ylabel(app.FilteredPhaseAxes, '相位 (rad)')
+            
+            % Custom Plots Tab
+            app.CustomPlotsTab = uitab(app.PlotTabGroup);
+            app.CustomPlotsTab.Title = '自定义图像';
+            
+            app.CustomAxes = uiaxes(app.CustomPlotsTab);
+            app.CustomAxes.Position = [10 10 app.CustomPlotsTab.Position(3)-20 app.CustomPlotsTab.Position(4)-20];
+            title(app.CustomAxes, '自定义显示区域')
+        end
+        
+        function setupStatusPanel(app)
+            % Create grid layout for status panel
+            statusGrid = uigridlayout(app.StatusPanel);
+            statusGrid.RowHeights = {22, 22};
+            statusGrid.ColumnWidths = {200, 200, 200, '1x', 100};
+            
+            % Status labels
+            app.StatusLabel = uilabel(statusGrid);
+            app.StatusLabel.Text = '状态: 就绪';
+            app.StatusLabel.Layout.Row = 1;
+            app.StatusLabel.Layout.Column = 1;
+            
+            app.FrameCountLabel = uilabel(statusGrid);
+            app.FrameCountLabel.Text = '接收帧数: 0';
+            app.FrameCountLabel.Layout.Row = 1;
+            app.FrameCountLabel.Layout.Column = 2;
+            
+            app.ProcessingTimeLabel = uilabel(statusGrid);
+            app.ProcessingTimeLabel.Text = '处理时间: 0 ms';
+            app.ProcessingTimeLabel.Layout.Row = 1;
+            app.ProcessingTimeLabel.Layout.Column = 3;
+            
+            app.DataRateLabel = uilabel(statusGrid);
+            app.DataRateLabel.Text = '数据速率: 0 Hz';
+            app.DataRateLabel.Layout.Row = 2;
+            app.DataRateLabel.Layout.Column = 1;
+            
+            % Progress gauge
+            app.ProgressLabel = uilabel(statusGrid);
+            app.ProgressLabel.Text = '进度:';
+            app.ProgressLabel.Layout.Row = 2;
+            app.ProgressLabel.Layout.Column = 4;
+            
+            app.ProgressGauge = uigauge(statusGrid, 'linear');
+            app.ProgressGauge.Limits = [0 100];
+            app.ProgressGauge.Value = 0;
+            app.ProgressGauge.Layout.Row = 2;
+            app.ProgressGauge.Layout.Column = 5;
+        end
+    end
+
+    % Callback functions
+    methods (Access = private)
+        
+        % Menu callbacks
+        function NewSessionMenuSelected(app, event)
+            % Clear all data and reset GUI
+            app.RawPhaseData = [];
+            app.UnwrappedPhaseData = [];
+            app.FilteredPhaseData = [];
+            app.TimeVector = [];
+            app.FrameCounter = 0;
+            
+            % Clear all plots
+            cla(app.OriginalPhaseAxes);
+            cla(app.UnwrappedPhaseAxes);
+            cla(app.FilteredPhaseAxes);
+            cla(app.CustomAxes);
+            
+            % Reset status
+            app.StatusLabel.Text = '状态: 新会话已创建';
+            app.FrameCountLabel.Text = '接收帧数: 0';
+            app.ProcessingTimeLabel.Text = '处理时间: 0 ms';
+            app.DataRateLabel.Text = '数据速率: 0 Hz';
+            app.ProgressGauge.Value = 0;
+        end
+        
+        function LoadDataMenuSelected(app, event)
+            % Load data from file
+            [file, path] = uigetfile({'*.mat;*.csv', 'Data Files (*.mat, *.csv)'}, '选择数据文件');
+            if isequal(file, 0)
+                return;
+            end
+            
+            try
+                fullPath = fullfile(path, file);
+                [~, ~, ext] = fileparts(file);
+                
+                if strcmp(ext, '.mat')
+                    loadedData = load(fullPath);
+                    % Assume the loaded data has specific field names
+                    if isfield(loadedData, 'RawPhaseData')
+                        app.RawPhaseData = loadedData.RawPhaseData;
+                    end
+                    if isfield(loadedData, 'TimeVector')
+                        app.TimeVector = loadedData.TimeVector;
+                    end
+                elseif strcmp(ext, '.csv')
+                    data = readmatrix(fullPath);
+                    if size(data, 2) >= 2
+                        app.TimeVector = data(:, 1);
+                        app.RawPhaseData = data(:, 2);
+                    end
+                end
+                
+                % Plot loaded data
+                if ~isempty(app.RawPhaseData) && ~isempty(app.TimeVector)
+                    plot(app.OriginalPhaseAxes, app.TimeVector, app.RawPhaseData);
+                    app.StatusLabel.Text = '状态: 数据加载完成';
+                end
+                
+            catch ME
+                uialert(app.UIFigure, ['加载数据失败: ' ME.message], '错误');
+            end
+        end
+        
+        function SaveDataMenuSelected(app, event)
+            % Save current data to file
+            [file, path] = uiputfile({'*.mat', 'MATLAB Files (*.mat)'}, '保存数据');
+            if isequal(file, 0)
+                return;
+            end
+            
+            try
+                fullPath = fullfile(path, file);
+                
+                % Prepare data structure
+                saveData.RawPhaseData = app.RawPhaseData;
+                saveData.UnwrappedPhaseData = app.UnwrappedPhaseData;
+                saveData.FilteredPhaseData = app.FilteredPhaseData;
+                saveData.TimeVector = app.TimeVector;
+                saveData.SamplingRate = app.SamplingRate;
+                saveData.FrameCounter = app.FrameCounter;
+                
+                save(fullPath, '-struct', 'saveData');
+                app.StatusLabel.Text = '状态: 数据保存完成';
+                
+            catch ME
+                uialert(app.UIFigure, ['保存数据失败: ' ME.message], '错误');
+            end
+        end
+        
+        function ExportCSVMenuSelected(app, event)
+            % Export data to CSV format
+            [file, path] = uiputfile({'*.csv', 'CSV Files (*.csv)'}, '导出CSV文件');
+            if isequal(file, 0)
+                return;
+            end
+            
+            try
+                fullPath = fullfile(path, file);
+                
+                % Prepare data matrix
+                maxLen = max([length(app.TimeVector), length(app.RawPhaseData), ...
+                             length(app.UnwrappedPhaseData), length(app.FilteredPhaseData)]);
+                
+                exportMatrix = nan(maxLen, 4);
+                
+                if ~isempty(app.TimeVector)
+                    exportMatrix(1:length(app.TimeVector), 1) = app.TimeVector;
+                end
+                if ~isempty(app.RawPhaseData)
+                    exportMatrix(1:length(app.RawPhaseData), 2) = app.RawPhaseData;
+                end
+                if ~isempty(app.UnwrappedPhaseData)
+                    exportMatrix(1:length(app.UnwrappedPhaseData), 3) = app.UnwrappedPhaseData;
+                end
+                if ~isempty(app.FilteredPhaseData)
+                    exportMatrix(1:length(app.FilteredPhaseData), 4) = app.FilteredPhaseData;
+                end
+                
+                % Write to CSV with headers
+                headers = {'Time(s)', 'RawPhase(rad)', 'UnwrappedPhase(rad)', 'FilteredPhase(rad)'};
+                writematrix([headers; num2cell(exportMatrix)], fullPath);
+                
+                app.StatusLabel.Text = '状态: CSV导出完成';
+                
+            catch ME
+                uialert(app.UIFigure, ['导出CSV失败: ' ME.message], '错误');
+            end
+        end
+        
+        function ExitMenuSelected(app, event)
+            % Close application
+            selection = uiconfirm(app.UIFigure, '确定要退出应用程序吗？', '确认退出', ...
+                'Options', {'是', '否'}, 'DefaultOption', 2);
+            if strcmp(selection, '是')
+                delete(app);
+            end
+        end
+        
+        function ClearPlotsMenuSelected(app, event)
+            % Clear all plots
+            cla(app.OriginalPhaseAxes);
+            cla(app.UnwrappedPhaseAxes);
+            cla(app.FilteredPhaseAxes);
+            cla(app.CustomAxes);
+            app.StatusLabel.Text = '状态: 图像已清除';
+        end
+        
+        function ResetParametersMenuSelected(app, event)
+            % Reset all parameters to default values
+            app.PlotRowsSpinner.Value = 2;
+            app.PlotColsSpinner.Value = 2;
+            app.FilterOrderSpinner.Value = 20;
+            app.CutoffFreqEditField.Value = 50;
+            app.EnableUnwrappingCheckBox.Value = true;
+            app.EnableFilteringCheckBox.Value = true;
+            app.RealTimeProcessingCheckBox.Value = false;
+            app.StatusLabel.Text = '状态: 参数已重置';
+        end
+        
+        function ShowControlPanelMenuSelected(app, event)
+            % Toggle control panel visibility
+            if strcmp(app.ShowControlPanelMenu.Checked, 'on')
+                app.ControlPanel.Visible = 'off';
+                app.ShowControlPanelMenu.Checked = 'off';
+                app.MainGridLayout.ColumnWidths = {0, '1x'};
+            else
+                app.ControlPanel.Visible = 'on';
+                app.ShowControlPanelMenu.Checked = 'on';
+                app.MainGridLayout.ColumnWidths = {300, '1x'};
+            end
+        end
+        
+        function AboutMenuSelected(app, event)
+            % Show about dialog
+            aboutText = sprintf(['毫米波雷达上位机 v1.0\n\n' ...
+                               '功能特点：\n' ...
+                               '• 实时相位数据采集与显示\n' ...
+                               '• 相位解缠处理\n' ...
+                               '• FIR滤波处理\n' ...
+                               '• 灵活的图像布局配置\n' ...
+                               '• 数据导出功能\n\n' ...
+                               '开发环境：MATLAB App Designer\n' ...
+                               '版权所有 © 2024']);
+            
+            uialert(app.UIFigure, aboutText, '关于', 'Icon', 'info');
+        end
+        
+        % Button callbacks
+        function ConnectDeviceButtonPushed(app, event)
+            % Connect to device
+            try
+                % Close existing connection if any
+                if ~isempty(app.SerialPort) && isvalid(app.SerialPort)
+                    delete(app.SerialPort);
+                end
+                
+                % Create serial port connection
+                app.SerialPort = serialport(app.COMPortDropDown.Value, str2double(app.BaudRateDropDown.Value));
+                
+                % Configure serial port
+                app.SerialPort.Timeout = 1;
+                app.SerialPort.ByteOrder = "little-endian";
+                
+                % Update connection status
+                app.IsConnected = true;
+                app.ConnectionStatusLamp.Color = 'green';
+                app.ConnectDeviceButton.Enable = 'off';
+                app.DisconnectDeviceButton.Enable = 'on';
+                app.StartButton.Enable = 'on';
+                app.ConnectButton.Enable = 'off';
+                app.DisconnectButton.Enable = 'on';
+                
+                app.StatusLabel.Text = ['状态: 已连接到 ' app.COMPortDropDown.Value];
+                
+            catch ME
+                uialert(app.UIFigure, ['连接失败: ' ME.message], '连接错误');
+                app.ConnectionStatusLamp.Color = 'red';
+            end
+        end
+        
+        function DisconnectDeviceButtonPushed(app, event)
+            % Disconnect from device
+            try
+                if ~isempty(app.SerialPort) && isvalid(app.SerialPort)
+                    delete(app.SerialPort);
+                end
+                
+                % Stop processing if running
+                if app.IsProcessing
+                    StopButtonPushed(app, event);
+                end
+                
+                % Update connection status
+                app.IsConnected = false;
+                app.ConnectionStatusLamp.Color = 'red';
+                app.ConnectDeviceButton.Enable = 'on';
+                app.DisconnectDeviceButton.Enable = 'off';
+                app.StartButton.Enable = 'off';
+                app.StopButton.Enable = 'off';
+                app.ConnectButton.Enable = 'on';
+                app.DisconnectButton.Enable = 'off';
+                
+                app.StatusLabel.Text = '状态: 已断开连接';
+                
+            catch ME
+                uialert(app.UIFigure, ['断开连接失败: ' ME.message], '断开错误');
+            end
+        end
+        
+        function StartButtonPushed(app, event)
+            % Start data acquisition
+            if ~app.IsConnected
+                uialert(app.UIFigure, '请先连接设备', '连接错误');
+                return;
+            end
+            
+            try
+                app.IsProcessing = true;
+                app.StartButton.Enable = 'off';
+                app.StopButton.Enable = 'on';
+                
+                % Create timer for data acquisition simulation
+                app.ProcessingTimer = timer('ExecutionMode', 'fixedRate', ...
+                                          'Period', 0.1, ...
+                                          'TimerFcn', @(~,~) simulateDataAcquisition(app));
+                start(app.ProcessingTimer);
+                
+                app.StatusLabel.Text = '状态: 数据采集中...';
+                
+            catch ME
+                uialert(app.UIFigure, ['启动采集失败: ' ME.message], '采集错误');
+                app.IsProcessing = false;
+                app.StartButton.Enable = 'on';
+                app.StopButton.Enable = 'off';
+            end
+        end
+        
+        function StopButtonPushed(app, event)
+            % Stop data acquisition
+            try
+                if ~isempty(app.ProcessingTimer) && isvalid(app.ProcessingTimer)
+                    stop(app.ProcessingTimer);
+                    delete(app.ProcessingTimer);
+                end
+                
+                app.IsProcessing = false;
+                app.StartButton.Enable = 'on';
+                app.StopButton.Enable = 'off';
+                
+                app.StatusLabel.Text = '状态: 数据采集已停止';
+                
+            catch ME
+                uialert(app.UIFigure, ['停止采集失败: ' ME.message], '停止错误');
+            end
+        end
+        
+        function SaveButtonPushed(app, event)
+            % Quick save function
+            SaveDataMenuSelected(app, event);
+        end
+        
+        function ConnectButtonPushed(app, event)
+            % Toolbar connect button
+            ConnectDeviceButtonPushed(app, event);
+        end
+        
+        function DisconnectButtonPushed(app, event)
+            % Toolbar disconnect button
+            DisconnectDeviceButtonPushed(app, event);
+        end
+        
+        function ApplyLayoutButtonPushed(app, event)
+            % Apply new plot layout
+            app.CurrentPlotRows = app.PlotRowsSpinner.Value;
+            app.CurrentPlotCols = app.PlotColsSpinner.Value;
+            
+            % Clear existing custom axes and create new subplot layout
+            cla(app.CustomAxes);
+            
+            if strcmp(app.PlotModeDropDown.Value, '子图模式')
+                % Create subplot layout in custom tab
+                setupCustomSubplots(app);
+                app.StatusLabel.Text = sprintf('状态: 布局已更新为 %dx%d 子图', ...
+                    app.CurrentPlotRows, app.CurrentPlotCols);
+            else
+                % Independent window mode
+                createIndependentWindows(app);
+                app.StatusLabel.Text = sprintf('状态: 创建了 %d 个独立窗口', ...
+                    app.CurrentPlotRows * app.CurrentPlotCols);
+            end
+        end
+        
+        function ApplyFilterButtonPushed(app, event)
+            % Design and apply FIR filter
+            try
+                filterOrder = app.FilterOrderSpinner.Value;
+                cutoffFreq = app.CutoffFreqEditField.Value;
+                filterType = app.FilterTypeDropDown.Value;
+                
+                % Normalize cutoff frequency
+                nyquistFreq = app.SamplingRate / 2;
+                normalizedCutoff = cutoffFreq / nyquistFreq;
+                
+                % Design FIR filter based on type
+                switch filterType
+                    case '低通'
+                        app.FilterCoefficients = fir1(filterOrder, normalizedCutoff, 'low');
+                    case '高通'
+                        app.FilterCoefficients = fir1(filterOrder, normalizedCutoff, 'high');
+                    case '带通'
+                        % For bandpass, use two cutoff frequencies
+                        cutoff2 = cutoffFreq * 2; % Simple example
+                        if cutoff2 >= nyquistFreq
+                            cutoff2 = nyquistFreq * 0.9;
+                        end
+                        normalizedCutoff2 = cutoff2 / nyquistFreq;
+                        app.FilterCoefficients = fir1(filterOrder, [normalizedCutoff, normalizedCutoff2], 'bandpass');
+                    case '带阻'
+                        cutoff2 = cutoffFreq * 2;
+                        if cutoff2 >= nyquistFreq
+                            cutoff2 = nyquistFreq * 0.9;
+                        end
+                        normalizedCutoff2 = cutoff2 / nyquistFreq;
+                        app.FilterCoefficients = fir1(filterOrder, [normalizedCutoff, normalizedCutoff2], 'stop');
+                end
+                
+                app.StatusLabel.Text = sprintf('状态: %s FIR滤波器设计完成 (阶数: %d)', ...
+                    filterType, filterOrder);
+                
+            catch ME
+                uialert(app.UIFigure, ['滤波器设计失败: ' ME.message], '滤波器错误');
+            end
+        end
+        
+        function ProcessDataButtonPushed(app, event)
+            % Process current data
+            if isempty(app.RawPhaseData)
+                uialert(app.UIFigure, '没有可处理的数据', '处理错误');
+                return;
+            end
+            
+            try
+                tic;
+                
+                % Phase unwrapping
+                if app.EnableUnwrappingCheckBox.Value
+                    app.UnwrappedPhaseData = unwrap(app.RawPhaseData);
+                    
+                    % Plot unwrapped phase
+                    if ~isempty(app.TimeVector)
+                        plot(app.UnwrappedPhaseAxes, app.TimeVector, app.UnwrappedPhaseData);
+                        title(app.UnwrappedPhaseAxes, '解缠后相位数据');
+                        xlabel(app.UnwrappedPhaseAxes, '时间 (s)');
+                        ylabel(app.UnwrappedPhaseAxes, '相位 (rad)');
+                    end
+                end
+                
+                % FIR filtering
+                if app.EnableFilteringCheckBox.Value && ~isempty(app.FilterCoefficients)
+                    dataToFilter = app.UnwrappedPhaseData;
+                    if isempty(dataToFilter)
+                        dataToFilter = app.RawPhaseData;
+                    end
+                    
+                    app.FilteredPhaseData = filter(app.FilterCoefficients, 1, dataToFilter);
+                    
+                    % Plot filtered phase
+                    if ~isempty(app.TimeVector)
+                        plot(app.FilteredPhaseAxes, app.TimeVector, app.FilteredPhaseData);
+                        title(app.FilteredPhaseAxes, 'FIR滤波后相位数据');
+                        xlabel(app.FilteredPhaseAxes, '时间 (s)');
+                        ylabel(app.FilteredPhaseAxes, '相位 (rad)');
+                    end
+                end
+                
+                processingTime = toc * 1000; % Convert to milliseconds
+                app.ProcessingTimeLabel.Text = sprintf('处理时间: %.1f ms', processingTime);
+                app.StatusLabel.Text = '状态: 数据处理完成';
+                
+            catch ME
+                uialert(app.UIFigure, ['数据处理失败: ' ME.message], '处理错误');
+            end
+        end
+        
+        % Helper functions
+        function simulateDataAcquisition(app)
+            % Simulate data acquisition from device
+            try
+                % Generate simulated phase data
+                t = (0:99) / app.SamplingRate + app.FrameCounter * 0.1;
+                
+                % Simulate noisy phase data with some interesting features
+                phaseData = 2*pi*0.5*t + 0.5*sin(2*pi*2*t) + 0.1*randn(size(t));
+                
+                % Add phase wrapping
+                phaseData = mod(phaseData + pi, 2*pi) - pi;
+                
+                % Update data arrays
+                app.TimeVector = [app.TimeVector; t(:)];
+                app.RawPhaseData = [app.RawPhaseData; phaseData(:)];
+                
+                % Keep only recent data (sliding window)
+                maxDataPoints = 1000;
+                if length(app.TimeVector) > maxDataPoints
+                    app.TimeVector = app.TimeVector(end-maxDataPoints+1:end);
+                    app.RawPhaseData = app.RawPhaseData(end-maxDataPoints+1:end);
+                end
+                
+                % Plot raw phase data
+                plot(app.OriginalPhaseAxes, app.TimeVector, app.RawPhaseData);
+                title(app.OriginalPhaseAxes, '原始相位数据');
+                xlabel(app.OriginalPhaseAxes, '时间 (s)');
+                ylabel(app.OriginalPhaseAxes, '相位 (rad)');
+                
+                % Real-time processing if enabled
+                if app.RealTimeProcessingCheckBox.Value
+                    ProcessDataButtonPushed(app, []);
+                end
+                
+                % Update frame counter and status
+                app.FrameCounter = app.FrameCounter + 1;
+                app.FrameCountLabel.Text = sprintf('接收帧数: %d', app.FrameCounter);
+                
+                % Calculate data rate
+                if app.FrameCounter > 1
+                    dataRate = 10; % 10 Hz simulation
+                    app.DataRateLabel.Text = sprintf('数据速率: %.1f Hz', dataRate);
+                end
+                
+                % Update progress (example)
+                progress = mod(app.FrameCounter, 100);
+                app.ProgressGauge.Value = progress;
+                
+            catch ME
+                app.StatusLabel.Text = ['数据采集错误: ' ME.message];
+            end
+        end
+        
+        function setupCustomSubplots(app)
+            % Setup custom subplot layout
+            % This is a simplified version - in practice you'd create multiple axes
+            % within the custom tab based on the specified rows and columns
+            
+            % Clear existing content
+            delete(app.CustomAxes);
+            
+            % Create new axes with subplot-like positioning
+            rows = app.CurrentPlotRows;
+            cols = app.CurrentPlotCols;
+            
+            % Store axes handles for later use
+            app.PlotHandles = cell(rows, cols);
+            
+            for i = 1:rows
+                for j = 1:cols
+                    % Calculate position for each subplot
+                    left = (j-1)/cols + 0.05/cols;
+                    bottom = (rows-i)/rows + 0.05/rows;
+                    width = 0.9/cols;
+                    height = 0.9/rows;
+                    
+                    % Create axes
+                    ax = uiaxes(app.CustomPlotsTab);
+                    ax.Position = [left*app.CustomPlotsTab.Position(3), ...
+                                  bottom*app.CustomPlotsTab.Position(4), ...
+                                  width*app.CustomPlotsTab.Position(3), ...
+                                  height*app.CustomPlotsTab.Position(4)];
+                    
+                    title(ax, sprintf('子图 %d-%d', i, j));
+                    
+                    app.PlotHandles{i, j} = ax;
+                end
+            end
+        end
+        
+        function createIndependentWindows(app)
+            % Create independent figure windows
+            rows = app.CurrentPlotRows;
+            cols = app.CurrentPlotCols;
+            
+            % Close existing custom figures
+            for i = 1:length(app.CustomFigures)
+                if isvalid(app.CustomFigures{i})
+                    close(app.CustomFigures{i});
+                end
+            end
+            
+            app.CustomFigures = {};
+            
+            % Create new independent windows
+            for i = 1:rows
+                for j = 1:cols
+                    fig = figure('Name', sprintf('自定义图像 %d-%d', i, j), ...
+                               'NumberTitle', 'off', ...
+                               'Position', [100 + (j-1)*300, 100 + (i-1)*300, 400, 300]);
+                    
+                    ax = axes(fig);
+                    title(ax, sprintf('自定义图像 %d-%d', i, j));
+                    xlabel(ax, 'X轴');
+                    ylabel(ax, 'Y轴');
+                    
+                    app.CustomFigures{end+1} = fig;
+                end
+            end
+        end
+    end
+
+    % Component initialization
+    methods (Access = private)
+
+        % Create UIFigure and components
+        function createComponents(app)
+
+            % Create UIFigure and hide until all components are created
+            app.UIFigure = uifigure('Visible', 'off');
+            app.UIFigure.Position = [100 100 1400 800];
+            app.UIFigure.Name = '毫米波雷达上位机 - Millimeter Wave Radar GUI';
+            
+            % Call setup functions
+            createComponents@matlab.apps.AppBase(app);
+        end
+    end
+
+    % App creation and deletion
+    methods (Access = public)
+
+        % Construct app
+        function app = MillimeterWaveRadarGUI
+
+            % Create UIFigure and components
+            createComponents(app);
+
+            % Register the app with App Designer
+            registerApp(app, app.UIFigure)
+
+            if nargout == 0
+                clear app
+            end
+        end
+
+        % Code that executes before app deletion
+        function delete(app)
+
+            % Stop any running timers
+            if ~isempty(app.ProcessingTimer) && isvalid(app.ProcessingTimer)
+                stop(app.ProcessingTimer);
+                delete(app.ProcessingTimer);
+            end
+            
+            % Close serial connection
+            if ~isempty(app.SerialPort) && isvalid(app.SerialPort)
+                delete(app.SerialPort);
+            end
+            
+            % Close custom figures
+            for i = 1:length(app.CustomFigures)
+                if isvalid(app.CustomFigures{i})
+                    close(app.CustomFigures{i});
+                end
+            end
+
+            % Delete UIFigure when app is deleted
+            delete(app.UIFigure)
+        end
+    end
+end
