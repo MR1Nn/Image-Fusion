@@ -1,0 +1,417 @@
+classdef MillimeterWaveRadarApp < matlab.apps.AppBase
+
+    % Properties that correspond to app components
+    properties (Access = public)
+        UIFigure                    matlab.ui.Figure
+        MenuBar                     matlab.ui.container.MenuBar
+        FileMenu                    matlab.ui.container.Menu
+        OpenDataMenuItem            matlab.ui.container.MenuItem
+        SaveDataMenuItem            matlab.ui.container.MenuItem
+        ExportCSVMenuItem           matlab.ui.container.MenuItem
+        ExitMenuItem                matlab.ui.container.MenuItem
+        ViewMenu                    matlab.ui.container.Menu
+        LayoutConfigMenuItem        matlab.ui.container.MenuItem
+        DisplayModeMenuItem         matlab.ui.container.MenuItem
+        ToolsMenu                   matlab.ui.container.Menu
+        SignalProcessingMenuItem    matlab.ui.container.MenuItem
+        FIRFilterMenuItem           matlab.ui.container.MenuItem
+        PeakDetectionMenuItem       matlab.ui.container.MenuItem
+        HelpMenu                    matlab.ui.container.Menu
+        AboutMenuItem               matlab.ui.container.MenuItem
+        Toolbar                     matlab.ui.container.Toolbar
+        OpenTool                    matlab.ui.container.toolbar.PushTool
+        SaveTool                    matlab.ui.container.toolbar.PushTool
+        PlayTool                    matlab.ui.container.toolbar.PushTool
+        StopTool                    matlab.ui.container.toolbar.PushTool
+        GridPanel                   matlab.ui.container.Panel
+        MainTabGroup                matlab.ui.container.TabGroup
+        RawPhaseTab                 matlab.ui.container.Tab
+        UnwrappedPhaseTab           matlab.ui.container.Tab
+        FIRFilteredPhaseTab         matlab.ui.container.Tab
+        CustomTab                   matlab.ui.container.Tab
+        ControlPanel                 matlab.ui.container.Panel
+        DataSourcePanel             matlab.ui.container.Panel
+        DataSourceLabel             matlab.ui.control.Label
+        DataSourceDropDown          matlab.ui.control.DropDown
+        ConnectButton               matlab.ui.control.Button
+        DisconnectButton            matlab.ui.control.Button
+        StatusLabel                 matlab.ui.control.Label
+        StatusText                  matlab.ui.control.Label
+        LayoutConfigPanel           matlab.ui.container.Panel
+        RowsLabel                   matlab.ui.control.Label
+        RowsSpinner                 matlab.ui.control.Spinner
+        ColsLabel                   matlab.ui.control.Label
+        ColsSpinner                 matlab.ui.control.Spinner
+        ApplyLayoutButton           matlab.ui.control.Button
+        DisplayModePanel            matlab.ui.container.Panel
+        DisplayModeLabel            matlab.ui.control.Label
+        DisplayModeDropDown         matlab.ui.control.DropDown
+        SubplotButton               matlab.ui.control.Button
+        SeparateButton              matlab.ui.control.Button
+        SignalProcessingPanel       matlab.ui.container.Panel
+        FIRFilterButton             matlab.ui.control.Button
+        PeakDetectionButton         matlab.ui.control.Button
+        PhaseUnwrapButton           matlab.ui.control.Button
+        DataSavePanel               matlab.ui.container.Panel
+        SaveCSVButton               matlab.ui.control.Button
+        SaveFigureButton            matlab.ui.control.Button
+        AutoSaveCheckBox            matlab.ui.control.CheckBox
+        PlotAxes                    matlab.ui.control.UIAxes
+        CustomAxes                  matlab.ui.control.UIAxes
+        RawPhaseAxes                matlab.ui.control.UIAxes
+        UnwrappedPhaseAxes          matlab.ui.control.UIAxes
+        FIRFilteredPhaseAxes        matlab.ui.control.UIAxes
+    end
+
+    % Properties that correspond to apps with auto-reflow
+    properties (Access = private)
+        onePanelWidth = 576;
+    end
+
+    % App initialization and construction
+    methods (Access = private)
+
+        % Create UIFigure and components
+        function createComponents(app)
+
+            % Create UIFigure
+            app.UIFigure = uifigure('Visible', 'off');
+            app.UIFigure.Position = [100 100 1200 800];
+            app.UIFigure.Name = '毫米波雷达上位机';
+            app.UIFigure.Icon = 'radar.png';
+
+            % Create MenuBar
+            app.MenuBar = uimenu(app.UIFigure);
+            app.MenuBar.Text = 'MenuBar';
+
+            % Create FileMenu
+            app.FileMenu = uimenu(app.MenuBar);
+            app.FileMenu.Text = '文件';
+
+            % Create OpenDataMenuItem
+            app.OpenDataMenuItem = uimenu(app.FileMenu);
+            app.OpenDataMenuItem.Text = '打开数据';
+            app.OpenDataMenuItem.MenuSelectedFcn = createCallbackFcn(app, @OpenDataMenuItemSelected, true);
+
+            % Create SaveDataMenuItem
+            app.SaveDataMenuItem = uimenu(app.FileMenu);
+            app.SaveDataMenuItem.Text = '保存数据';
+            app.SaveDataMenuItem.MenuSelectedFcn = createCallbackFcn(app, @SaveDataMenuItemSelected, true);
+
+            % Create ExportCSVMenuItem
+            app.ExportCSVMenuItem = uimenu(app.FileMenu);
+            app.ExportCSVMenuItem.Text = '导出CSV';
+            app.ExportCSVMenuItem.MenuSelectedFcn = createCallbackFcn(app, @ExportCSVMenuItemSelected, true);
+
+            % Create ExitMenuItem
+            app.ExitMenuItem = uimenu(app.FileMenu);
+            app.ExitMenuItem.Text = '退出';
+            app.ExitMenuItem.MenuSelectedFcn = createCallbackFcn(app, @ExitMenuItemSelected, true);
+
+            % Create ViewMenu
+            app.ViewMenu = uimenu(app.MenuBar);
+            app.ViewMenu.Text = '视图';
+
+            % Create LayoutConfigMenuItem
+            app.LayoutConfigMenuItem = uimenu(app.ViewMenu);
+            app.LayoutConfigMenuItem.Text = '布局配置';
+            app.LayoutConfigMenuItem.MenuSelectedFcn = createCallbackFcn(app, @LayoutConfigMenuItemSelected, true);
+
+            % Create DisplayModeMenuItem
+            app.DisplayModeMenuItem = uimenu(app.ViewMenu);
+            app.DisplayModeMenuItem.Text = '显示模式';
+            app.DisplayModeMenuItem.MenuSelectedFcn = createCallbackFcn(app, @DisplayModeMenuItemSelected, true);
+
+            % Create ToolsMenu
+            app.ToolsMenu = uimenu(app.MenuBar);
+            app.ToolsMenu.Text = '工具';
+
+            % Create SignalProcessingMenuItem
+            app.SignalProcessingMenuItem = uimenu(app.ToolsMenu);
+            app.SignalProcessingMenuItem.Text = '信号处理';
+            app.SignalProcessingMenuItem.MenuSelectedFcn = createCallbackFcn(app, @SignalProcessingMenuItemSelected, true);
+
+            % Create FIRFilterMenuItem
+            app.FIRFilterMenuItem = uimenu(app.ToolsMenu);
+            app.FIRFilterMenuItem.Text = 'FIR滤波器';
+            app.FIRFilterMenuItem.MenuSelectedFcn = createCallbackFcn(app, @FIRFilterMenuItemSelected, true);
+
+            % Create PeakDetectionMenuItem
+            app.PeakDetectionMenuItem = uimenu(app.ToolsMenu);
+            app.PeakDetectionMenuItem.Text = '峰值检测';
+            app.PeakDetectionMenuItem.MenuSelectedFcn = createCallbackFcn(app, @PeakDetectionMenuItemSelected, true);
+
+            % Create HelpMenu
+            app.HelpMenu = uimenu(app.MenuBar);
+            app.HelpMenu.Text = '帮助';
+
+            % Create AboutMenuItem
+            app.AboutMenuItem = uimenu(app.HelpMenu);
+            app.AboutMenuItem.Text = '关于';
+            app.AboutMenuItem.MenuSelectedFcn = createCallbackFcn(app, @AboutMenuItemSelected, true);
+
+            % Create Toolbar
+            app.Toolbar = uitoolbar(app.UIFigure);
+
+            % Create OpenTool
+            app.OpenTool = uipushtool(app.Toolbar);
+            app.OpenTool.TooltipString = '打开数据';
+            app.OpenTool.ClickedCallback = createCallbackFcn(app, @OpenToolClicked, true);
+
+            % Create SaveTool
+            app.SaveTool = uipushtool(app.Toolbar);
+            app.SaveTool.TooltipString = '保存数据';
+            app.SaveTool.ClickedCallback = createCallbackFcn(app, @SaveToolClicked, true);
+
+            % Create PlayTool
+            app.PlayTool = uipushtool(app.Toolbar);
+            app.PlayTool.TooltipString = '开始接收';
+            app.PlayTool.ClickedCallback = createCallbackFcn(app, @PlayToolClicked, true);
+
+            % Create StopTool
+            app.StopTool = uipushtool(app.Toolbar);
+            app.StopTool.TooltipString = '停止接收';
+            app.StopTool.ClickedCallback = createCallbackFcn(app, @StopToolClicked, true);
+
+            % Create GridPanel
+            app.GridPanel = uipanel(app.UIFigure);
+            app.GridPanel.Title = '主显示区域';
+            app.GridPanel.Position = [20 20 760 720];
+
+            % Create MainTabGroup
+            app.MainTabGroup = uitabgroup(app.GridPanel);
+            app.MainTabGroup.Position = [10 10 740 700];
+
+            % Create RawPhaseTab
+            app.RawPhaseTab = uitab(app.MainTabGroup);
+            app.RawPhaseTab.Title = '原始相位图';
+
+            % Create RawPhaseAxes
+            app.RawPhaseAxes = uiaxes(app.RawPhaseTab);
+            title(app.RawPhaseAxes, '原始相位数据')
+            xlabel(app.RawPhaseAxes, '时间 (s)')
+            ylabel(app.RawPhaseAxes, '相位 (rad)')
+            app.RawPhaseAxes.Position = [10 10 700 650];
+
+            % Create UnwrappedPhaseTab
+            app.UnwrappedPhaseTab = uitab(app.MainTabGroup);
+            app.UnwrappedPhaseTab.Title = '解缠相位图';
+
+            % Create UnwrappedPhaseAxes
+            app.UnwrappedPhaseAxes = uiaxes(app.UnwrappedPhaseTab);
+            title(app.UnwrappedPhaseAxes, '解缠相位数据')
+            xlabel(app.UnwrappedPhaseAxes, '时间 (s)')
+            ylabel(app.UnwrappedPhaseAxes, '相位 (rad)')
+            app.UnwrappedPhaseAxes.Position = [10 10 700 650];
+
+            % Create FIRFilteredPhaseTab
+            app.FIRFilteredPhaseTab = uitab(app.MainTabGroup);
+            app.FIRFilteredPhaseTab.Title = 'FIR滤波相位图';
+
+            % Create FIRFilteredPhaseAxes
+            app.FIRFilteredPhaseAxes = uiaxes(app.FIRFilteredPhaseTab);
+            title(app.FIRFilteredPhaseAxes, 'FIR滤波相位数据')
+            xlabel(app.FIRFilteredPhaseAxes, '时间 (s)')
+            ylabel(app.FIRFilteredPhaseAxes, '相位 (rad)')
+            app.FIRFilteredPhaseAxes.Position = [10 10 700 650];
+
+            % Create CustomTab
+            app.CustomTab = uitab(app.MainTabGroup);
+            app.CustomTab.Title = '自定义显示';
+
+            % Create CustomAxes
+            app.CustomAxes = uiaxes(app.CustomTab);
+            title(app.CustomAxes, '自定义显示')
+            xlabel(app.CustomAxes, 'X')
+            ylabel(app.CustomAxes, 'Y')
+            app.CustomAxes.Position = [10 10 700 650];
+
+            % Create ControlPanel
+            app.ControlPanel = uipanel(app.UIFigure);
+            app.ControlPanel.Title = '控制面板';
+            app.ControlPanel.Position = [800 20 380 720];
+
+            % Create DataSourcePanel
+            app.DataSourcePanel = uipanel(app.ControlPanel);
+            app.DataSourcePanel.Title = '数据源';
+            app.DataSourcePanel.Position = [10 600 360 110];
+
+            % Create DataSourceLabel
+            app.DataSourceLabel = uilabel(app.DataSourcePanel);
+            app.DataSourceLabel.Text = '数据源:';
+            app.DataSourceLabel.Position = [10 70 50 22];
+
+            % Create DataSourceDropDown
+            app.DataSourceDropDown = uidropdown(app.DataSourcePanel);
+            app.DataSourceDropDown.Items = {'串口', '文件', '模拟数据'};
+            app.DataSourceDropDown.Position = [70 70 100 22];
+            app.DataSourceDropDown.Value = '串口';
+
+            % Create ConnectButton
+            app.ConnectButton = uibutton(app.DataSourcePanel, 'push');
+            app.ConnectButton.Text = '连接';
+            app.ConnectButton.Position = [180 70 60 22];
+            app.ConnectButton.ButtonPushedFcn = createCallbackFcn(app, @ConnectButtonPushed, true);
+
+            % Create DisconnectButton
+            app.DisconnectButton = uibutton(app.DataSourcePanel, 'push');
+            app.DisconnectButton.Text = '断开';
+            app.DisconnectButton.Position = [250 70 60 22];
+            app.DisconnectButton.ButtonPushedFcn = createCallbackFcn(app, @DisconnectButtonPushed, true);
+
+            % Create StatusLabel
+            app.StatusLabel = uilabel(app.DataSourcePanel);
+            app.StatusLabel.Text = '状态:';
+            app.StatusLabel.Position = [10 40 50 22];
+
+            % Create StatusText
+            app.StatusText = uilabel(app.DataSourcePanel);
+            app.StatusText.Text = '未连接';
+            app.StatusText.Position = [70 40 200 22];
+
+            % Create LayoutConfigPanel
+            app.LayoutConfigPanel = uipanel(app.ControlPanel);
+            app.LayoutConfigPanel.Title = '布局配置';
+            app.LayoutConfigPanel.Position = [10 480 360 110];
+
+            % Create RowsLabel
+            app.RowsLabel = uilabel(app.LayoutConfigPanel);
+            app.RowsLabel.Text = '行数:';
+            app.RowsLabel.Position = [10 70 50 22];
+
+            % Create RowsSpinner
+            app.RowsSpinner = uispinner(app.LayoutConfigPanel);
+            app.RowsSpinner.Limits = [1 10];
+            app.RowsSpinner.Value = 2;
+            app.RowsSpinner.Position = [70 70 60 22];
+
+            % Create ColsLabel
+            app.ColsLabel = uilabel(app.LayoutConfigPanel);
+            app.ColsLabel.Text = '列数:';
+            app.ColsLabel.Position = [10 40 50 22];
+
+            % Create ColsSpinner
+            app.ColsSpinner = uispinner(app.LayoutConfigPanel);
+            app.ColsSpinner.Limits = [1 10];
+            app.ColsSpinner.Value = 2;
+            app.ColsSpinner.Position = [70 40 60 22];
+
+            % Create ApplyLayoutButton
+            app.ApplyLayoutButton = uibutton(app.LayoutConfigPanel, 'push');
+            app.ApplyLayoutButton.Text = '应用布局';
+            app.ApplyLayoutButton.Position = [150 55 80 22];
+            app.ApplyLayoutButton.ButtonPushedFcn = createCallbackFcn(app, @ApplyLayoutButtonPushed, true);
+
+            % Create DisplayModePanel
+            app.DisplayModePanel = uipanel(app.ControlPanel);
+            app.DisplayModePanel.Title = '显示模式';
+            app.DisplayModePanel.Position = [10 360 360 110];
+
+            % Create DisplayModeLabel
+            app.DisplayModeLabel = uilabel(app.DisplayModePanel);
+            app.DisplayModeLabel.Text = '显示模式:';
+            app.DisplayModeLabel.Position = [10 70 80 22];
+
+            % Create DisplayModeDropDown
+            app.DisplayModeDropDown = uidropdown(app.DisplayModePanel);
+            app.DisplayModeDropDown.Items = {'子图模式', '独立窗口', '混合模式'};
+            app.DisplayModeDropDown.Position = [100 70 120 22];
+            app.DisplayModeDropDown.Value = '子图模式';
+
+            % Create SubplotButton
+            app.SubplotButton = uibutton(app.DisplayModePanel, 'push');
+            app.SubplotButton.Text = '子图显示';
+            app.SubplotButton.Position = [10 40 80 22];
+            app.SubplotButton.ButtonPushedFcn = createCallbackFcn(app, @SubplotButtonPushed, true);
+
+            % Create SeparateButton
+            app.SeparateButton = uibutton(app.DisplayModePanel, 'push');
+            app.SeparateButton.Text = '独立显示';
+            app.SeparateButton.Position = [100 40 80 22];
+            app.SeparateButton.ButtonPushedFcn = createCallbackFcn(app, @SeparateButtonPushed, true);
+
+            % Create SignalProcessingPanel
+            app.SignalProcessingPanel = uipanel(app.ControlPanel);
+            app.SignalProcessingPanel.Title = '信号处理';
+            app.SignalProcessingPanel.Position = [10 240 360 110];
+
+            % Create FIRFilterButton
+            app.FIRFilterButton = uibutton(app.SignalProcessingPanel, 'push');
+            app.FIRFilterButton.Text = 'FIR滤波';
+            app.FIRFilterButton.Position = [10 70 80 22];
+            app.FIRFilterButton.ButtonPushedFcn = createCallbackFcn(app, @FIRFilterButtonPushed, true);
+
+            % Create PeakDetectionButton
+            app.PeakDetectionButton = uibutton(app.SignalProcessingPanel, 'push');
+            app.PeakDetectionButton.Text = '峰值检测';
+            app.PeakDetectionButton.Position = [100 70 80 22];
+            app.PeakDetectionButton.ButtonPushedFcn = createCallbackFcn(app, @PeakDetectionButtonPushed, true);
+
+            % Create PhaseUnwrapButton
+            app.PhaseUnwrapButton = uibutton(app.SignalProcessingPanel, 'push');
+            app.PhaseUnwrapButton.Text = '相位解缠';
+            app.PhaseUnwrapButton.Position = [190 70 80 22];
+            app.PhaseUnwrapButton.ButtonPushedFcn = createCallbackFcn(app, @PhaseUnwrapButtonPushed, true);
+
+            % Create DataSavePanel
+            app.DataSavePanel = uipanel(app.ControlPanel);
+            app.DataSavePanel.Title = '数据保存';
+            app.DataSavePanel.Position = [10 120 360 110];
+
+            % Create SaveCSVButton
+            app.SaveCSVButton = uibutton(app.DataSavePanel, 'push');
+            app.SaveCSVButton.Text = '保存CSV';
+            app.SaveCSVButton.Position = [10 70 80 22];
+            app.SaveCSVButton.ButtonPushedFcn = createCallbackFcn(app, @SaveCSVButtonPushed, true);
+
+            % Create SaveFigureButton
+            app.SaveFigureButton = uibutton(app.DataSavePanel, 'push');
+            app.SaveFigureButton.Text = '保存图像';
+            app.SaveFigureButton.Position = [100 70 80 22];
+            app.SaveFigureButton.ButtonPushedFcn = createCallbackFcn(app, @SaveFigureButtonPushed, true);
+
+            % Create AutoSaveCheckBox
+            app.AutoSaveCheckBox = uicheckbox(app.DataSavePanel);
+            app.AutoSaveCheckBox.Text = '自动保存';
+            app.AutoSaveCheckBox.Position = [190 70 80 22];
+
+            % Create PlotAxes
+            app.PlotAxes = uiaxes(app.ControlPanel);
+            app.PlotAxes.Position = [10 10 340 100];
+        end
+
+        % Code that executes before app deletion
+        function delete(app)
+
+            % Delete UIFigure when app is deleted
+            delete(app.UIFigure)
+        end
+    end
+
+    methods (Access = public)
+
+        % Construct app
+        function app = MillimeterWaveRadarApp
+
+            % Create UIFigure and components
+            createComponents(app)
+
+            % Register the app with App Designer
+            registerApp(app, app.UIFigure)
+
+            % Execute the startup function
+            runStartupFcn(app, @startupFcn)
+
+            if nargout == 0
+                clear app
+            end
+        end
+
+        % Code that executes before app deletion
+        function delete(app)
+
+            % Delete UIFigure when app is deleted
+            delete(app.UIFigure)
+        end
+    end
+end
